@@ -339,8 +339,9 @@ class PointOfSaleViewModel(
                 else -> return@launchSafe
             }
 
+            val custId = cust.id ?: return@launchSafe
             val transaction = DailyTransaction(
-                customerId = cust.id ?: 0L,
+                customerId = custId,
                 date = _currentDate.value,
                 session = _session.value,
                 quantity = qty,
@@ -349,9 +350,10 @@ class PointOfSaleViewModel(
                 timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
             )
             transactionDao.insert(transaction)
-            cust.currentDue = (cust.currentDue ?: BigDecimal.ZERO).add(amt).cleanDecimal()
-            customerRepository.update(cust)
-            _customer.value = customerRepository.getCustomerById(cust.id ?: return@launchSafe)
+            val freshCust = customerRepository.getCustomerById(custId) ?: return@launchSafe
+            freshCust.currentDue = (freshCust.currentDue ?: BigDecimal.ZERO).add(amt).cleanDecimal()
+            customerRepository.update(freshCust)
+            _customer.value = customerRepository.getCustomerById(custId)
         }
     }
 
@@ -391,8 +393,9 @@ class PointOfSaleViewModel(
                 else -> return@launchSafe
             }
 
+            val custId = cust.id ?: return@launchSafe
             val transaction = DailyTransaction(
-                customerId = cust.id ?: 0L,
+                customerId = custId,
                 date = date,
                 session = session,
                 quantity = qty,
@@ -401,9 +404,10 @@ class PointOfSaleViewModel(
                 timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
             )
             transactionDao.insert(transaction)
-            cust.currentDue = (cust.currentDue ?: BigDecimal.ZERO).add(amt).cleanDecimal()
-            customerRepository.update(cust)
-            _customer.value = customerRepository.getCustomerById(cust.id ?: return@launchSafe)
+            val freshCust = customerRepository.getCustomerById(custId) ?: return@launchSafe
+            freshCust.currentDue = (freshCust.currentDue ?: BigDecimal.ZERO).add(amt).cleanDecimal()
+            customerRepository.update(freshCust)
+            _customer.value = customerRepository.getCustomerById(custId)
         }
     }
 
@@ -416,19 +420,21 @@ class PointOfSaleViewModel(
      */
     fun addPayment(amount: BigDecimal, mode: String, date: String = _currentDate.value) {
         launchSafe {
-            val cust = _customer.value ?: return@launchSafe
+            val custId = _customer.value?.id ?: return@launchSafe
             val cleanAmount = amount.cleanDecimal()
+            if (cleanAmount <= BigDecimal.ZERO) return@launchSafe
             val payment = Payment(
-                customerId = cust.id ?: 0L,
+                customerId = custId,
                 date = date,
                 amount = cleanAmount,
                 paymentMode = mode,
                 syncUpdatedAt = System.currentTimeMillis()
             )
             paymentRepository.insert(payment)
-            cust.currentDue = (cust.currentDue ?: BigDecimal.ZERO).subtract(cleanAmount).cleanDecimal()
-            customerRepository.update(cust)
-            _customer.value = customerRepository.getCustomerById(cust.id ?: return@launchSafe)
+            val freshCust = customerRepository.getCustomerById(custId) ?: return@launchSafe
+            freshCust.currentDue = (freshCust.currentDue ?: BigDecimal.ZERO).subtract(cleanAmount).cleanDecimal()
+            customerRepository.update(freshCust)
+            _customer.value = customerRepository.getCustomerById(custId)
         }
     }
 
@@ -437,14 +443,15 @@ class PointOfSaleViewModel(
      */
     fun addDefaultEntry() {
         launchSafe {
-            val cust = _customer.value ?: return@launchSafe
-            val qty = if (_session.value == "Morning") cust.defaultQtyMorning else cust.defaultQtyEvening
+            val custId = _customer.value?.id ?: return@launchSafe
+            val freshCust = customerRepository.getCustomerById(custId) ?: return@launchSafe
+            val qty = if (_session.value == "Morning") freshCust.defaultQtyMorning else freshCust.defaultQtyEvening
             if (qty == null || qty <= BigDecimal.ZERO) return@launchSafe
             val rate = _milkRate.value
             val amt = qty.multiply(rate).setScale(2, RoundingMode.HALF_UP)
 
             val transaction = DailyTransaction(
-                customerId = cust.id ?: 0L,
+                customerId = custId,
                 date = _currentDate.value,
                 session = _session.value,
                 quantity = qty,
@@ -453,9 +460,9 @@ class PointOfSaleViewModel(
                 timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
             )
             transactionDao.insert(transaction)
-            cust.currentDue = (cust.currentDue ?: BigDecimal.ZERO).add(amt).cleanDecimal()
-            customerRepository.update(cust)
-            _customer.value = customerRepository.getCustomerById(cust.id ?: return@launchSafe)
+            freshCust.currentDue = (freshCust.currentDue ?: BigDecimal.ZERO).add(amt).cleanDecimal()
+            customerRepository.update(freshCust)
+            _customer.value = customerRepository.getCustomerById(custId)
         }
     }
 
@@ -466,12 +473,16 @@ class PointOfSaleViewModel(
      */
     fun deleteMilkTransaction(transaction: DailyTransaction) {
         launchSafe {
-            val cust = _customer.value ?: return@launchSafe
-            transactionDao.delete(transaction.transactionId)
-            val reversedDue = (cust.currentDue ?: BigDecimal.ZERO).subtract(transaction.amount ?: BigDecimal.ZERO).cleanDecimal()
-            cust.currentDue = reversedDue
-            customerRepository.update(cust)
-            _customer.value = customerRepository.getCustomerById(cust.id ?: return@launchSafe)
+            val custId = _customer.value?.id ?: return@launchSafe
+            val deletedRows = transactionDao.delete(transaction.transactionId)
+            if (deletedRows <= 0) return@launchSafe
+            val freshCust = customerRepository.getCustomerById(custId) ?: return@launchSafe
+            val reversedDue = (freshCust.currentDue ?: BigDecimal.ZERO)
+                .subtract(transaction.amount ?: BigDecimal.ZERO)
+                .cleanDecimal()
+            freshCust.currentDue = reversedDue
+            customerRepository.update(freshCust)
+            _customer.value = customerRepository.getCustomerById(custId)
         }
     }
 
@@ -482,12 +493,16 @@ class PointOfSaleViewModel(
      */
     fun deletePayment(payment: Payment) {
         launchSafe {
-            val cust = _customer.value ?: return@launchSafe
-            paymentRepository.delete(payment)
-            val restoredDue = (cust.currentDue ?: BigDecimal.ZERO).add(payment.amount).cleanDecimal()
-            cust.currentDue = restoredDue
-            customerRepository.update(cust)
-            _customer.value = customerRepository.getCustomerById(cust.id ?: return@launchSafe)
+            val custId = _customer.value?.id ?: return@launchSafe
+            val deletedRows = paymentRepository.delete(payment)
+            if (deletedRows <= 0) return@launchSafe
+            val freshCust = customerRepository.getCustomerById(custId) ?: return@launchSafe
+            val restoredDue = (freshCust.currentDue ?: BigDecimal.ZERO)
+                .add(payment.amount)
+                .cleanDecimal()
+            freshCust.currentDue = restoredDue
+            customerRepository.update(freshCust)
+            _customer.value = customerRepository.getCustomerById(custId)
         }
     }
 

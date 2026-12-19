@@ -119,30 +119,6 @@ class DatabaseBackupManager(
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
 
     // -------------------------------------------------------------------------
-    // CLEAR / TRUNCATE ENTIRE DATABASE
-    // Permanently removes all records and resets default rate to 60.0
-    // -------------------------------------------------------------------------
-    /**
-     * Clears all tables in the database and seeds an initial default milk rate of 60.0.
-     *
-     * @return [Result.success] on completion, or [Result.failure] on error.
-     */
-    suspend fun clearEntireDatabase(): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            db.clearAllTables()
-            db.milkRateDao().insert(
-                MilkRate(
-                    price = BigDecimal("60.0"),
-                    effectiveDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                )
-            )
-            Result.success(Unit)
-        } catch (e: Throwable) {
-            Result.failure(e)
-        }
-    }
-
-    // -------------------------------------------------------------------------
     // 1. ALL TABLES CSV EXPORT (ZIP Container with 6 CSV files)
     // -------------------------------------------------------------------------
     /**

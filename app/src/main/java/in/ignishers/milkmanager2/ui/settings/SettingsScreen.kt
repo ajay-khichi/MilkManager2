@@ -7,20 +7,26 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.ignishers.milkmanager2.BuildConfig
@@ -76,7 +83,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     var selectedLangCode by remember { mutableStateOf(LocaleHelper.getSelectedLanguageCode()) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
-    var showClearDbDialog by remember { mutableStateOf(false) }
 
     var googleAccount by remember { mutableStateOf(GoogleDriveManager.getSignedInAccount(context)) }
     var isDriveLoading by remember { mutableStateOf(false) }
@@ -140,9 +146,22 @@ fun SettingsScreen(onBack: () -> Unit) {
     val currentLanguageItem = LocaleHelper.getLanguageByCode(selectedLangCode)
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings), fontWeight = FontWeight.Bold) },
+                title = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.settings),
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
@@ -157,37 +176,25 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
     ) { paddingValues ->
         val configuration = LocalConfiguration.current
-        val isCompact = configuration.screenWidthDp < 360
+        val horizontalPadding = if (configuration.screenWidthDp < 360) 12.dp else 16.dp
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 14.dp)
+                .padding(horizontal = horizontalPadding, vertical = 14.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            SettingsSectionLabel(title = "PREFERENCES")
+
             LanguageSettingsCard(
                 nativeName = currentLanguageItem.nativeName,
                 englishName = currentLanguageItem.englishName,
                 onSelectLanguageClick = { showLanguageDialog = true }
             )
 
-            BackupAndRestoreCard(
-                onExportClick = { showExportDialog = true },
-                onImportClick = launchImportUniversal,
-                onTestNotificationClick = {
-                    AutoEntryManager.sendAutoEntryNotification(
-                        context = context,
-                        session = "Morning",
-                        processedCount = 3,
-                        totalMilk = BigDecimal("6.5"),
-                        totalAmount = BigDecimal("390.0")
-                    )
-                    Toast.makeText(context, "Notification sent! Check system tray.", Toast.LENGTH_SHORT).show()
-                },
-                onClearDatabaseClick = { showClearDbDialog = true }
-            )
+            SettingsSectionLabel(title = "CLOUD & BACKUP")
 
             GoogleDriveBackupCard(
                 isSignedIn = googleAccount != null,
@@ -231,9 +238,28 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             )
 
+            BackupAndRestoreCard(
+                onExportClick = { showExportDialog = true },
+                onImportClick = launchImportUniversal,
+                onTestNotificationClick = {
+                    AutoEntryManager.sendAutoEntryNotification(
+                        context = context,
+                        session = "Morning",
+                        processedCount = 3,
+                        totalMilk = BigDecimal("6.5"),
+                        totalAmount = BigDecimal("390.0")
+                    )
+                    Toast.makeText(context, "Notification sent! Check system tray.", Toast.LENGTH_SHORT).show()
+                }
+            )
+
+            SettingsSectionLabel(title = "ABOUT")
+
             AboutIgnishersCard(
                 onVisitWebsiteClick = { openIgnishersWebsite(context) }
             )
+
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         if (showLanguageDialog) {
@@ -302,16 +328,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                             driveLoadingMessage = message
                         }
                     )
-                }
-            )
-        }
-
-        if (showClearDbDialog) {
-            ClearDatabaseConfirmationDialog(
-                onDismiss = { showClearDbDialog = false },
-                onConfirm = {
-                    showClearDbDialog = false
-                    performClearDatabase(context, coroutineScope, backupManager)
                 }
             )
         }
@@ -421,29 +437,6 @@ private fun performDriveRestore(
                 context,
                 "Restore failed: ${res.exceptionOrNull()?.message}",
                 Toast.LENGTH_LONG
-            ).show()
-        }
-    }
-}
-
-private fun performClearDatabase(
-    context: Context,
-    coroutineScope: CoroutineScope,
-    backupManager: DatabaseBackupManager
-) {
-    coroutineScope.launch {
-        val res = backupManager.clearEntireDatabase()
-        if (res.isSuccess) {
-            Toast.makeText(
-                context,
-                context.getString(R.string.clear_database_success),
-                Toast.LENGTH_LONG
-            ).show()
-        } else {
-            Toast.makeText(
-                context,
-                "Error: ${res.exceptionOrNull()?.message}",
-                Toast.LENGTH_SHORT
             ).show()
         }
     }
@@ -570,6 +563,18 @@ private fun rememberUniversalImportAction(
 }
 
 @Composable
+private fun SettingsSectionLabel(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 1.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+    )
+}
+
+@Composable
 private fun LanguageSettingsCard(
     nativeName: String,
     englishName: String,
@@ -577,8 +582,10 @@ private fun LanguageSettingsCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -588,13 +595,21 @@ private fun LanguageSettingsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_language),
-                    contentDescription = stringResource(R.string.language),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
-                )
-                Column {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_language),
+                            contentDescription = stringResource(R.string.language),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.language),
                         style = MaterialTheme.typography.titleMedium,
@@ -613,17 +628,17 @@ private fun LanguageSettingsCard(
                     .fillMaxWidth()
                     .clickable(onClick = onSelectLanguageClick),
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = nativeName,
                             style = MaterialTheme.typography.titleMedium,
@@ -637,8 +652,20 @@ private fun LanguageSettingsCard(
                         )
                     }
 
-                    FilledTonalButton(onClick = onSelectLanguageClick) {
-                        Text(stringResource(R.string.select_language))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.select_language),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -650,35 +677,50 @@ private fun LanguageSettingsCard(
 private fun BackupAndRestoreCard(
     onExportClick: () -> Unit,
     onImportClick: () -> Unit,
-    onTestNotificationClick: () -> Unit,
-    onClearDatabaseClick: () -> Unit
+    onTestNotificationClick: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.backup_restore),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_download_24),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.backup_restore),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(R.string.import_backup_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-
-            Text(
-                text = stringResource(R.string.import_backup_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -686,51 +728,81 @@ private fun BackupAndRestoreCard(
             ) {
                 Button(
                     onClick = onExportClick,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
                 ) {
-                    Text(stringResource(R.string.export_data))
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_download_24),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.export_data),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 OutlinedButton(
                     onClick = onImportClick,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
                 ) {
-                    Text(stringResource(R.string.import_data))
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_move_to_inbox),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.import_data),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
-            OutlinedButton(
-                onClick = onTestNotificationClick,
-                modifier = Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Text(
-                    text = stringResource(R.string.test_notification),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-            OutlinedButton(
-                onClick = onClearDatabaseClick,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onTestNotificationClick),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_delete_forever),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.clear_database_data),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.error
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.test_notification),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
@@ -750,8 +822,10 @@ private fun GoogleDriveBackupCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -760,14 +834,22 @@ private fun GoogleDriveBackupCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_google_drive),
-                    contentDescription = "Google Drive",
-                    modifier = Modifier.size(28.dp),
-                    tint = androidx.compose.ui.graphics.Color.Unspecified
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_google_drive),
+                            contentDescription = "Google Drive",
+                            modifier = Modifier.size(24.dp),
+                            tint = Color.Unspecified
+                        )
+                    }
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.google_drive_backup),
@@ -780,10 +862,14 @@ private fun GoogleDriveBackupCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TextButton(onClick = onSetupGuideClick) {
+                TextButton(
+                    onClick = onSetupGuideClick,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
                     Text(
                         text = stringResource(R.string.google_setup_guide),
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -792,46 +878,57 @@ private fun GoogleDriveBackupCard(
                 Button(
                     onClick = onSignInClick,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp)
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_google_drive),
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
-                        tint = androidx.compose.ui.graphics.Color.Unspecified
+                        tint = Color.Unspecified
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.sign_in_google))
+                    Text(stringResource(R.string.sign_in_google), fontWeight = FontWeight.Bold)
                 }
             } else {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF10B981))
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Google Account",
+                                text = "Connected Account",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = accountEmail ?: "Connected",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         TextButton(onClick = onDisconnectClick) {
                             Text(
                                 text = stringResource(R.string.disconnect_account),
                                 color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -839,14 +936,17 @@ private fun GoogleDriveBackupCard(
 
                 if (isDriveLoading) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
                         Text(
                             text = driveLoadingMessage,
                             style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -858,17 +958,29 @@ private fun GoogleDriveBackupCard(
                         Button(
                             onClick = onBackupNowClick,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
                         ) {
-                            Text(stringResource(R.string.backup_to_drive_now), maxLines = 1)
+                            Text(
+                                text = stringResource(R.string.backup_to_drive_now),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         OutlinedButton(
                             onClick = onRestoreClick,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
                         ) {
-                            Text(stringResource(R.string.restore_from_drive), maxLines = 1)
+                            Text(
+                                text = stringResource(R.string.restore_from_drive),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -881,8 +993,10 @@ private fun GoogleDriveBackupCard(
 private fun AboutIgnishersCard(onVisitWebsiteClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -893,7 +1007,7 @@ private fun AboutIgnishersCard(onVisitWebsiteClick: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(44.dp)
                 ) {
@@ -901,7 +1015,7 @@ private fun AboutIgnishersCard(onVisitWebsiteClick: () -> Unit) {
                         Text(
                             text = "IG",
                             fontWeight = FontWeight.Black,
-                            fontSize = 20.sp,
+                            fontSize = 19.sp,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                     }
@@ -932,26 +1046,18 @@ private fun AboutIgnishersCard(onVisitWebsiteClick: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                AssistChip(
-                    onClick = {},
-                    label = { Text(stringResource(R.string.open_source), style = MaterialTheme.typography.labelSmall) }
-                )
-                AssistChip(
-                    onClick = {},
-                    label = { Text(stringResource(R.string.cybersecurity), style = MaterialTheme.typography.labelSmall) }
-                )
-                AssistChip(
-                    onClick = {},
-                    label = { Text(stringResource(R.string.offline_first), style = MaterialTheme.typography.labelSmall) }
-                )
+                AboutTagPill(text = stringResource(R.string.open_source), modifier = Modifier.weight(1f))
+                AboutTagPill(text = stringResource(R.string.cybersecurity), modifier = Modifier.weight(1f))
+                AboutTagPill(text = stringResource(R.string.offline_first), modifier = Modifier.weight(1f))
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
             FilledTonalButton(
                 onClick = onVisitWebsiteClick,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(vertical = 11.dp)
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_language),
@@ -962,14 +1068,33 @@ private fun AboutIgnishersCard(onVisitWebsiteClick: () -> Unit) {
                 Text(stringResource(R.string.visit_website), fontWeight = FontWeight.Bold)
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "MilkManager v${BuildConfig.VERSION_NAME} • Kotlin & Jetpack Compose",
+                text = "Milk Manager 2 • v${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
         }
+    }
+}
+
+@Composable
+private fun AboutTagPill(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+        )
     }
 }
 
@@ -1231,51 +1356,6 @@ private fun DriveRestoreDialog(
             }
         },
         confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    )
-}
-
-@Composable
-private fun ClearDatabaseConfirmationDialog(
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_delete_forever),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(36.dp)
-            )
-        },
-        title = {
-            Text(
-                text = stringResource(R.string.clear_database_title),
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.clear_database_desc),
-                style = MaterialTheme.typography.bodyMedium
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error
-                )
-            ) {
-                Text(stringResource(R.string.clear_database_confirm))
-            }
-        },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
